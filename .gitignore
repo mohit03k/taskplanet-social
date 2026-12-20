@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+
+# Build output and test coverage
+dist/
+dist-ssr/
+build/
+coverage/
+*.tsbuildinfo
+
+# Local environment variables
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.local
+
+# Logs
+logs/
+*.log
+
+# Editor and operating system files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Deployment settings and local agent configuration
+.vercel/
+.netlify/
+.agents/
+.codex/
+.aws/
