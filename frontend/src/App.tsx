@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Avatar from './components/Avatar'
 import Comments from './components/Comments'
 import Composer from './components/Composer'
@@ -8,7 +8,7 @@ import type { Post, User } from './types'
 import AuthForm from './components/AuthForm'
 import useAuth from './hooks/useAuth'
 import type { LoginDetails } from './api/auth'
-import { createPost, getPosts } from './api/posts'
+import { createComment, createPost, getPostComments, getPosts, togglePostLike } from './api/posts'
 import './App.css'
 
 type View = 'feed' | 'saved' | 'profile' | 'comments' | 'auth'
@@ -30,6 +30,12 @@ function App() {
   const [hasMorePosts, setHasMorePosts] = useState(true)
   const [feedLoading, setFeedLoading] = useState(true)
   const [feedError, setFeedError] = useState('')
+  const [commentsPage, setCommentsPage] = useState(0)
+  const [commentsLoading, setCommentsLoading] = useState(false)
+  const [commentsError, setCommentsError] = useState('')
+  const [hasMoreComments, setHasMoreComments] = useState(false)
+  const commentsRequest = useRef<AbortController | null>(null)
+  const postChanges = useRef(0)
   const selectedPost = posts.find(post => post.id === selectedId)
   const savedCount = posts.filter(post => post.saved).length
 
@@ -56,8 +62,52 @@ function App() {
     }
 
     void loadFeed()
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      commentsRequest.current?.abort()
+    }
   }, [])
+
+  useEffect(() => {
+    if (feedPage === 0 || view === 'auth') return
+
+    let refreshing = false
+    let controller: AbortController | null = null
+
+    async function refreshCounts() {
+      if (document.hidden || refreshing) return
+      refreshing = true
+      controller = new AbortController()
+      const changesBeforeRefresh = postChanges.current
+
+      try {
+        const freshPosts: Post[] = []
+        for (let page = 1; page <= feedPage; page++) {
+          const data = await getPosts(page, 10, controller.signal)
+          freshPosts.push(...data.posts)
+          if (!data.hasNextPage) break
+        }
+
+        // Keep a newer like or comment response if it arrived during the refresh.
+        if (controller.signal.aborted || postChanges.current !== changesBeforeRefresh) return
+        setPosts(previous => previous.map(post => {
+          const freshPost = freshPosts.find(fresh => fresh.id === post.id)
+          if (!freshPost) return post
+          return { ...post, likes: freshPost.likes, commentsCount: Math.max(freshPost.commentsCount ?? 0, post.comments.length) }
+        }))
+      } catch {
+        // Keep the current feed and try again at the next interval.
+      } finally {
+        refreshing = false
+      }
+    }
+
+    const interval = window.setInterval(() => { void refreshCounts() }, 30_000)
+    return () => {
+      window.clearInterval(interval)
+      controller?.abort()
+    }
+  }, [feedPage, view])
 
   async function loadMorePosts() {
     if (feedLoading) return
@@ -99,13 +149,11 @@ function App() {
     requestAnimationFrame(() => document.getElementById('post-text')?.focus())
   }
 
-  function toggleLike(id: string) {
+  async function toggleLike(id: string) { // on like this handler is called
     if (!authUser) { navigate('auth'); return }
-    setPosts(previous => previous.map(post => {
-      if (post.id !== id) return post
-      const liked = post.likes.some(user => user.id === currentUser.id)
-      return { ...post, likes: liked ? post.likes.filter(user => user.id !== currentUser.id) : [...post.likes, currentUser] }
-    }))
+    const { likes } = await togglePostLike(id)
+    postChanges.current += 1
+    setPosts(previous => previous.map(post => post.id === id ? { ...post, likes } : post))
   }
 
   function toggleSave(id: string) {
@@ -132,10 +180,15 @@ function App() {
     setAnnouncement('Your post was published.')
   }
 
-  function addComment(id: string, text: string) {
-    if (!authUser) { navigate('auth'); return }
-    const comment = { id: crypto.randomUUID(), author: currentUser, text, createdAt: Date.now() }
-    setPosts(previous => previous.map(post => post.id === id ? { ...post, comments: [...post.comments, comment], commentsCount: (post.commentsCount ?? post.comments.length) + 1 } : post))
+  async function addComment(id: string, text: string) {
+    if (!authUser) throw new Error('Please log in to comment.')
+
+    const { comment, commentsCount } = await createComment(id, text)
+    postChanges.current += 1
+    setPosts(previous => previous.map(post => {
+      if (post.id !== id) return post
+      return { ...post, comments: [...post.comments, comment], commentsCount }
+    }))
     setAnnouncement('Your comment was added.')
   }
 
@@ -151,10 +204,49 @@ function App() {
     navigate('feed')
   }
 
+  async function loadComments(id: string, page: number) {
+    commentsRequest.current?.abort()
+    const controller = new AbortController()
+    commentsRequest.current = controller
+    setCommentsLoading(true)
+    setCommentsError('')
+
+    try {
+      const data = await getPostComments(id, page, 10, controller.signal)
+      if (controller.signal.aborted) return
+      postChanges.current += 1
+
+      setPosts(previous => previous.map(post => {
+        if (post.id !== id) return post
+
+        const comments = [...post.comments]
+        for (const comment of data.comments) {
+          if (!comments.some(existing => existing.id === comment.id)) comments.push(comment)
+        }
+        comments.sort((a, b) => a.createdAt - b.createdAt)
+
+        // Preserve newly submitted comments if this response started earlier.
+        const commentsCount = Math.max(data.total, post.commentsCount ?? 0, comments.length)
+        return { ...post, comments, commentsCount }
+      }))
+      setCommentsPage(data.page)
+      setHasMoreComments(data.hasNextPage)
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setCommentsError(error instanceof Error ? error.message : 'Could not load comments. Please try again.')
+      }
+    } finally {
+      if (!controller.signal.aborted) setCommentsLoading(false)
+    }
+  }
+
   function showComments(id: string) {
     setSelectedId(id)
     setView('comments')
     setSearch('')
+    setCommentsPage(0)
+    setHasMoreComments(false)
+    void loadComments(id, 1)
     window.scrollTo({ top: 0 })
   }
 
@@ -220,7 +312,7 @@ function App() {
           <>
             <button className="back-button" onClick={() => navigate('feed')}><Icon name="arrow" size={17} />Back to community</button>
             {renderPost(selectedPost)}
-            <Comments key={selectedPost.id} post={selectedPost} user={authUser ? currentUser : null} onAdd={addComment} onProfile={showProfile} onLogin={() => navigate('auth')} />
+            <Comments key={selectedPost.id} post={selectedPost} user={authUser ? currentUser : null} onAdd={addComment} onProfile={showProfile} onLogin={() => navigate('auth')} loading={commentsLoading} loadError={commentsError} hasMore={hasMoreComments} onLoadMore={() => { void loadComments(selectedPost.id, commentsPage + 1) }} />
           </>
         ) : (
           <>
@@ -272,7 +364,7 @@ function App() {
             {hasMorePosts && !feedError && view !== 'saved' && (feedPage > 0 || !feedLoading) ? <button className="load-more" disabled={feedLoading} onClick={loadMorePosts}>{feedLoading ? 'Loading…' : 'Show more posts'}<Icon name="plus" size={17} /></button> : !feedLoading && !feedError && filteredPosts.length > 0 && <p className="feed-end"><Icon name="check" size={15} />You’re all caught up. Take a little breather.</p>}
           </>
         )}
-        <footer className="preview-footer"><Icon name="planet" size={17} /><span>TaskPlanet Social</span><span className="footer-divider">·</span><span>Posts are saved · Likes, comments, and bookmarks are still local</span></footer>
+        <footer className="preview-footer"><Icon name="planet" size={17} /><span>TaskPlanet Social</span><span className="footer-divider">·</span><span>Posts, likes, and comments are saved · Bookmarks stay local</span></footer>
       </main>
 
       <nav className="mobile-nav" aria-label="Mobile navigation">

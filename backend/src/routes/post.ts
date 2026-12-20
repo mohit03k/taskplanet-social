@@ -80,7 +80,7 @@ postRouter.post('/:id/comments', requireAuth, async (req, res) => {
       postId,
       { $push: { comments: comment } },
       {
-        new: true, // returns the updated post with this comment incuding
+        returnDocument: "after", // Return the post after adding the comment.
         runValidators: true
       },
     );
@@ -119,7 +119,7 @@ postRouter.put('/:id/like', requireAuth, async (req, res) => {
       ? { $pull: { likes: userId } } // this line removes the like of this user
       : { $addToSet: { likes: userId } };
 
-    const updatedPost = await Post.findByIdAndUpdate(postId, update, { new: true });
+    const updatedPost = await Post.findByIdAndUpdate(postId, update, { returnDocument: "after" });
     if (!updatedPost) {
       return res.status(404).json({ message: "Post not found" });
     }

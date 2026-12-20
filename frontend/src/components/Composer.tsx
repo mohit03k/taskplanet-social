@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
+import type { SubmitEvent } from 'react'
 import type { User } from '../types'
 import Avatar from './Avatar'
 import Icon from './Icon'
@@ -14,7 +14,7 @@ export default function Composer({ user, onPost }: Props) {
   const [pending, setPending] = useState(false)
   const canPost = Boolean(text.trim() || imageUrl.trim()) && !pending
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!canPost) return
     setPending(true)

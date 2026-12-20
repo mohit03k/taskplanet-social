@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { timeAgo } from '../utils/time'
 import type { Post, User } from '../types'
 import Avatar from './Avatar'
@@ -6,16 +7,31 @@ import Icon from './Icon'
 type Props = {
   post: Post
   userId: string
-  onLike: (id: string) => void
+  onLike: (id: string) => Promise<void>
   onSave: (id: string) => void
   onComment: (id: string) => void
   onProfile: (user: User) => void
 }
 
 export default function PostCard({ post, userId, onLike, onSave, onComment, onProfile }: Props) {
+  const [liking, setLiking] = useState(false)
+  const [likeError, setLikeError] = useState('')
   const liked = post.likes.some(user => user.id === userId)
   const firstLiker = post.likes[0]
   const commentsCount = post.commentsCount ?? post.comments.length
+
+  async function handleLike() {
+    if (liking) return
+    setLiking(true)
+    setLikeError('')
+    try {
+      await onLike(post.id)
+    } catch (error) {
+      setLikeError(error instanceof Error ? error.message : 'Could not update your like. Please try again.')
+    } finally {
+      setLiking(false)
+    }
+  }
 
   return (
     <article className="post-card card">
@@ -43,8 +59,9 @@ export default function PostCard({ post, userId, onLike, onSave, onComment, onPr
         ) : <span>Be the first to like this</span>}
         <button className="text-button" onClick={() => onComment(post.id)}>{commentsCount} {commentsCount === 1 ? 'comment' : 'comments'}</button>
       </div>
+      {likeError && <p className="form-error" role="alert">{likeError}</p>}
       <footer className="post-actions">
-        <button className={liked ? 'is-liked' : ''} aria-pressed={liked} onClick={() => onLike(post.id)}><Icon name="heart" size={19} />{liked ? 'Liked' : 'Like'}<span className="action-count">{post.likes.length}</span></button>
+        <button className={liked ? 'is-liked' : ''} aria-pressed={liked} aria-busy={liking} disabled={liking} onClick={handleLike}><Icon name="heart" size={19} />{liking ? 'Updating…' : liked ? 'Liked' : 'Like'}<span className="action-count">{post.likes.length}</span></button>
         <button onClick={() => onComment(post.id)}><Icon name="comment" size={19} />Comment</button>
         <span className="post-public"><Icon name="globe" size={13} />Public post</span>
       </footer>

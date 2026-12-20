@@ -1,5 +1,5 @@
 import { TOKEN_KEY } from './auth'
-import type { Post, User } from '../types'
+import type { Comment, Post, User } from '../types'
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '')
 
@@ -57,6 +57,7 @@ export async function createPost({ text, imageUrl }: CreatePostDetails) {
     throw new Error(typeof data?.message === 'string' ? data.message : 'Could not publish your post. Please try again.')
   }
 
+  // some checks
   const post = data?.post
   if (
     typeof post?._id !== 'string' ||
@@ -121,6 +122,7 @@ export async function getPosts(page = 1, limit = 10, signal?: AbortSignal) {
   }
 
   const feedPosts = data.posts as FeedPost[]
+  // some checks on each returned post
   const posts = feedPosts.map(post => {
     if (
       typeof post?._id !== 'string' ||
@@ -149,4 +151,156 @@ export async function getPosts(page = 1, limit = 10, signal?: AbortSignal) {
   })
 
   return { posts, page: data.page as number, hasNextPage: data.hasNextPage as boolean, total: data.total as number }
+}
+
+export async function togglePostLike(postId: string) {
+  const token = sessionStorage.getItem(TOKEN_KEY)
+  if (!token) throw new Error('Please log in to like a post.')
+
+  let response: Response
+  try {
+    response = await fetch(`${API_URL}/posts/${postId}/like`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  } catch (error) {
+    throw new Error('Cannot update your like. Check your connection and try again.', { cause: error })
+  }
+
+  if (response.status === 401) throw new Error('Your session expired. Please log in again.')
+
+  const data = await response.json().catch(() => null) // fall back or null if json parsing fails
+  if (!response.ok) {
+    throw new Error(typeof data?.message === 'string' ? data.message : 'Could not update your like. Please try again.')
+  }
+  if (
+    data?.postId !== postId || typeof data?.liked !== 'boolean' ||
+    !Array.isArray(data?.likes) || data.likesCount !== data.likes.length ||
+    data.likes.some((user: FeedUser) => typeof user?._id !== 'string' || typeof user?.username !== 'string')
+  ) {
+    throw new Error('The server returned an unexpected like response. Please refresh the feed.')
+  }
+
+  const usersWhoLiked: FeedUser[] = data.likes
+  const likes: User[] = []
+
+  for (const user of usersWhoLiked) {
+    const displayDetails = displayUser(user)
+    likes.push(displayDetails)
+  }
+
+  return { likes }
+}
+
+export async function createComment(postId: string, text: string) {
+  const token = sessionStorage.getItem(TOKEN_KEY)
+  if (!token) throw new Error('Please log in to comment.')
+
+  const commentText = text.trim()
+  if (!commentText) throw new Error('Write a comment before sending.')
+
+  let response: Response
+  try {
+    response = await fetch(`${API_URL}/posts/${postId}/comments`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ text: commentText }),
+    })
+  } catch (error) {
+    throw new Error('Cannot send your comment. Your text is still here. Please try again.', { cause: error })
+  }
+
+  if (response.status === 401) throw new Error('Your session expired. Please log in again.')
+
+  const data = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new Error(typeof data?.message === 'string' ? data.message : 'Could not add your comment. Please try again.')
+  }
+
+  const savedComment = data?.comment
+  if (
+    typeof savedComment?._id !== 'string' ||
+    typeof savedComment?.text !== 'string' ||
+    typeof savedComment?.author?._id !== 'string' ||
+    typeof savedComment?.author?.username !== 'string' ||
+    typeof savedComment?.createdAt !== 'string' || !Number.isFinite(Date.parse(savedComment.createdAt)) ||
+    !Number.isSafeInteger(data?.commentsCount) || data.commentsCount < 1
+  ) {
+    throw new Error('The server returned an unexpected comment response. Please check before sending again.')
+  }
+
+  const comment: Comment = {
+    id: savedComment._id,
+    author: displayUser(savedComment.author),
+    text: savedComment.text,
+    createdAt: Date.parse(savedComment.createdAt),
+  }
+  const commentsCount: number = data.commentsCount
+
+  return { comment, commentsCount } // return the posted comment, and updated comments count
+}
+
+type SavedComment = {
+  _id: string
+  author: FeedUser | null
+  text: string
+  createdAt: string
+}
+
+export async function getPostComments(postId: string, page = 1, limit = 10, signal?: AbortSignal) {
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new Error('Choose a valid comment page and a limit between 1 and 50.')
+  }
+
+  let response: Response
+  try {
+    response = await fetch(`${API_URL}/posts/${postId}/comments?page=${page}&limit=${limit}`, {
+      method: 'GET',
+      signal,
+    })
+  } catch (error) {
+    if (signal?.aborted) throw error
+    throw new Error('Cannot load comments. Check your connection and try again.', { cause: error })
+  }
+
+  const data = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new Error(typeof data?.message === 'string' ? data.message : 'Could not load comments. Please try again.')
+  }
+  if (
+    !Array.isArray(data?.comments) || data?.page !== page ||
+    !Number.isSafeInteger(data?.total) || data.total < 0 ||
+    typeof data?.hasNextPage !== 'boolean'
+  ) {
+    throw new Error('The server returned an unexpected comments response. Please try again.')
+  }
+
+  const savedComments: SavedComment[] = data.comments
+  const comments: Comment[] = []
+
+  for (const savedComment of savedComments) {
+    if (
+      typeof savedComment?._id !== 'string' ||
+      typeof savedComment?.text !== 'string' ||
+      typeof savedComment?.createdAt !== 'string' || !Number.isFinite(Date.parse(savedComment.createdAt)) ||
+      !(savedComment.author === null || (typeof savedComment.author?._id === 'string' && typeof savedComment.author?.username === 'string'))
+    ) {
+      throw new Error('The server returned an unexpected comment. Please try again.')
+    }
+
+    const comment: Comment = {
+      id: savedComment._id,
+      author: displayUser(savedComment.author),
+      text: savedComment.text,
+      createdAt: Date.parse(savedComment.createdAt),
+    }
+    comments.push(comment)
+  }
+
+  const total: number = data.total
+  const hasNextPage: boolean = data.hasNextPage
+  return { comments, page, total, hasNextPage }
 }

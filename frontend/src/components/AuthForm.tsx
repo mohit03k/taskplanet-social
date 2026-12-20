@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
+import type { SubmitEvent } from 'react'
 import { signup } from '../api/auth'
 import type { LoginDetails } from '../api/auth'
 import Icon from './Icon'
@@ -16,7 +16,7 @@ export default function AuthForm({ onLogin }: Props) {
   const [message, setMessage] = useState('')
   const signingUp = mode === 'signup'
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending) return
     setPending(true)
