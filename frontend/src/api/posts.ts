@@ -15,7 +15,7 @@ type CreatedPost = {
 }
 
 export async function createPost({ text, imageUrl }: CreatePostDetails) {
-  const token = sessionStorage.getItem(TOKEN_KEY)
+  const token = localStorage.getItem(TOKEN_KEY)
   if (!token) throw new Error('Please log in before creating a post.')
 
   const postText = text.trim()
@@ -154,7 +154,7 @@ export async function getPosts(page = 1, limit = 10, signal?: AbortSignal) {
 }
 
 export async function togglePostLike(postId: string) {
-  const token = sessionStorage.getItem(TOKEN_KEY)
+  const token = localStorage.getItem(TOKEN_KEY)
   if (!token) throw new Error('Please log in to like a post.')
 
   let response: Response
@@ -193,7 +193,7 @@ export async function togglePostLike(postId: string) {
 }
 
 export async function createComment(postId: string, text: string) {
-  const token = sessionStorage.getItem(TOKEN_KEY)
+  const token = localStorage.getItem(TOKEN_KEY)
   if (!token) throw new Error('Please log in to comment.')
 
   const commentText = text.trim()

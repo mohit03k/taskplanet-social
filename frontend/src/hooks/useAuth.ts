@@ -4,11 +4,18 @@ import type { AuthUser, LoginDetails } from '../api/auth'
 
 export default function useAuth() {
   const [user, setUser] = useState<AuthUser | null>(null)
-  const [restoring, setRestoring] = useState(() => typeof window !== 'undefined' && Boolean(sessionStorage.getItem(TOKEN_KEY)))
+  const [restoring, setRestoring] = useState(() => typeof window !== 'undefined' && Boolean(localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY)))
   const [sessionError, setSessionError] = useState('')
 
   useEffect(() => {
-    if (!sessionStorage.getItem(TOKEN_KEY)) return
+    // Keep an existing login when moving from sessionStorage to localStorage.
+    const previousToken = sessionStorage.getItem(TOKEN_KEY)
+    if (!localStorage.getItem(TOKEN_KEY) && previousToken) {
+      localStorage.setItem(TOKEN_KEY, previousToken)
+    }
+    sessionStorage.removeItem(TOKEN_KEY)
+
+    if (!localStorage.getItem(TOKEN_KEY)) return
     const controller = new AbortController()
 
     async function restoreSession() {
@@ -19,7 +26,7 @@ export default function useAuth() {
         if (user) {
           setUser(user)
         } else {
-          sessionStorage.removeItem(TOKEN_KEY)
+          localStorage.removeItem(TOKEN_KEY)
           setSessionError('Your session expired. Please log in again.')
         }
       } catch (error) {
@@ -38,12 +45,13 @@ export default function useAuth() {
 
   async function signIn(details: LoginDetails) {
     const { token, user } = await login(details)
-    sessionStorage.setItem(TOKEN_KEY, token)
+    localStorage.setItem(TOKEN_KEY, token)
     setUser(user)
     setSessionError('')
   }
 
   function signOut() {
+    localStorage.removeItem(TOKEN_KEY)
     sessionStorage.removeItem(TOKEN_KEY)
     setUser(null)
     setSessionError('')

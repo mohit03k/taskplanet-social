@@ -14,10 +14,12 @@ Signup, login, session restoration, post creation, the public feed, like togglin
 
 The API defaults to `http://localhost:3000`. To change it, copy `.env.example` to `.env` and set `VITE_API_URL` to your backend URL, then restart Vite.
 
-The account flow uses `POST /auth/signup`, `POST /auth/login`, and `GET /auth/me`. After signup, log in with the new account. The JWT is stored in `sessionStorage` and sent in the `Authorization` header. On refresh, `/auth/me` checks the saved session. Logging out clears the local token. Guests can browse the public feed and are prompted to log in before posting, liking, or commenting.
+The account flow uses `POST /auth/signup`, `POST /auth/login`, and `GET /auth/me`. After signup, log in with the new account. The JWT is stored in `localStorage` and sent in the `Authorization` header. On refresh or reopening the app, `/auth/me` checks the saved session. Closing a tab keeps the token, while its existing one-day expiry still applies. Logging out clears the local token. Guests can browse the public feed and are prompted to log in before posting, liking, or commenting.
 
-- Create text posts, posts with a public image URL, or both.
-- Preview and remove image URLs. File uploads need an image hosting integration and are not connected yet.
+- Create text posts, photo posts, or both. Add photo opens a device file picker.
+- Preview, replace, or remove selected photos. JPG, PNG, and WebP files up to 5 MB are accepted.
+- Publishing a photo first calls `POST /uploads/image`, then saves its returned image URL through `POST /posts`. Cloudinary credentials must be configured in the backend.
+- If saving a post fails after its photo uploads, retrying reuses the uploaded URL.
 - Keep your draft if publishing fails, and prevent duplicate submissions while publishing.
 - Like and unlike posts through `PUT /posts/:id/like`, and view the updated list of people who liked them. The button is disabled during the request, and errors leave the previous count unchanged.
 - Add a comment through `POST /posts/:id/comments`. The saved comment and server count appear immediately. The form prevents duplicate submissions and keeps your text if the request fails.
@@ -44,8 +46,9 @@ The landscape illustration is a local SVG. The app uses a system font stack, so 
 - `src/utils/time.ts` formats post and comment timestamps.
 - `src/api/auth.ts` contains simple signup, login, and current-user functions. Each function makes its own fetch request and checks the response.
 - `src/api/posts.ts` contains simple post creation, paginated feed, like toggle, and comment creation/loading functions, including validation and response checks.
+- `src/api/uploads.ts` uploads image files using FormData and the Bearer token.
 - `src/hooks/useAuth.ts` manages the current user and session restoration.
 - `src/index.css` contains base styles and theme colors.
 - `src/App.css` contains component styles and responsive layouts.
 
-Image file uploads are not connected yet. Posts currently accept public image URLs. Saved posts and profile bios remain local preview features.
+Image file uploads are connected through the backend upload route. Configure its Cloudinary credentials locally and on the backend host. Saved posts and profile bios remain local preview features.

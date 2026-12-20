@@ -55,7 +55,7 @@ export async function login(details: LoginDetails) {
 }
 
 export async function getCurrentUser(signal?: AbortSignal): Promise<AuthUser | null> {
-  const token = sessionStorage.getItem(TOKEN_KEY)
+  const token = localStorage.getItem(TOKEN_KEY)
   if (!token) return null
 
   let response: Response

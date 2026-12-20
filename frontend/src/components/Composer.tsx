@@ -1,18 +1,46 @@
-import { useState } from 'react'
-import type { SubmitEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { ChangeEvent, SubmitEvent } from 'react'
 import type { User } from '../types'
+import { uploadImage } from '../api/uploads'
 import Avatar from './Avatar'
 import Icon from './Icon'
 
 type Props = { user: User; onPost: (text: string, imageUrl?: string) => Promise<void> }
+type SelectedImage = { file: File; previewUrl: string; uploadedUrl?: string }
 
 export default function Composer({ user, onPost }: Props) {
   const [text, setText] = useState('')
-  const [imageUrl, setImageUrl] = useState('')
-  const [showImageInput, setShowImageInput] = useState(false)
+  const [image, setImage] = useState<SelectedImage | null>(null)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
-  const canPost = Boolean(text.trim() || imageUrl.trim()) && !pending
+  const [uploading, setUploading] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const canPost = Boolean(text.trim() || image) && !pending
+  const previewUrl = image?.previewUrl
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+    }
+  }, [previewUrl])
+
+  function chooseImage(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setError('Choose a JPG, PNG, or WebP image.')
+      return
+    }
+    if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+      setError('Choose a nonempty image up to 5 MB.')
+      return
+    }
+
+    setImage({ file, previewUrl: URL.createObjectURL(file) })
+    setError('')
+  }
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -21,13 +49,23 @@ export default function Composer({ user, onPost }: Props) {
     setError('')
 
     try {
-      await onPost(text.trim(), imageUrl.trim() || undefined)
+      let imageUrl = image?.uploadedUrl
+      if (image && !imageUrl) {
+        setUploading(true)
+        const uploaded = await uploadImage(image.file)
+        imageUrl = uploaded.imageUrl
+        // Reuse the upload if saving the post fails and the user retries.
+        setImage({ ...image, uploadedUrl: imageUrl })
+        setUploading(false)
+      }
+
+      await onPost(text.trim(), imageUrl)
       setText('')
-      setImageUrl('')
-      setShowImageInput(false)
+      setImage(null)
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Could not publish your post. Please try again.')
     } finally {
+      setUploading(false)
       setPending(false)
     }
   }
@@ -39,19 +77,23 @@ export default function Composer({ user, onPost }: Props) {
         <span className="composer-public"><Icon name="globe" size={13} />Public</span>
       </div>
       <div className="composer-input"><label className="sr-only" htmlFor="post-text">Post text</label><textarea id="post-text" aria-describedby="post-hint" placeholder={`What’s on your mind, ${user.name.split(' ')[0]}?`} value={text} onChange={event => setText(event.target.value)} rows={2} disabled={pending} /></div>
-      <p id="post-hint" className="composer-hint">Share text, an image URL, or both.</p>
-      {showImageInput && (
-        <div className="image-url-field">
-          <label htmlFor="post-image-url">Image URL</label>
-          <div><input id="post-image-url" type="url" placeholder="https://example.com/photo.jpg" value={imageUrl} onChange={event => setImageUrl(event.target.value)} disabled={pending} aria-describedby="image-url-hint" /><button className="icon-button" type="button" disabled={pending} aria-label="Remove image URL" onClick={() => { setImageUrl(''); setShowImageInput(false) }}><Icon name="close" size={16} /></button></div>
-          <p id="image-url-hint">Use a public link to an image.</p>
-        </div>
+      <p id="post-hint" className="composer-hint">Share text, a photo, or both. JPG, PNG, or WebP, up to 5 MB.</p>
+      {image && (
+        <>
+          <div className="image-preview"><img src={image.previewUrl} alt="Selected photo preview" /><button className="icon-button" type="button" disabled={pending} aria-label="Remove photo" onClick={() => setImage(null)}><Icon name="close" size={16} /></button></div>
+          <p className="selected-image-name">{image.file.name} · {Math.max(1, Math.round(image.file.size / 1024))} KB</p>
+        </>
       )}
-      {/^https?:\/\//i.test(imageUrl.trim()) && <div className="image-preview"><img src={imageUrl.trim()} alt="Selected image preview" /></div>}
       {error && <p className="form-error" role="alert">{error}</p>}
+      {pending && <p className="composer-hint" role="status">{uploading ? 'Uploading your photo…' : 'Publishing your post…'}</p>}
       <div className="composer-footer">
-        <div className="composer-tools"><button type="button" className="photo-button" disabled={pending} aria-expanded={showImageInput} aria-controls="post-image-url" onClick={() => setShowImageInput(value => !value)}><Icon name="image" size={19} />Image URL</button><span className="tool-divider" /><button type="button" className="icon-button" disabled={pending} aria-label="Add a smile emoji" onClick={() => { setText(value => value + ' 😊'); document.getElementById('post-text')?.focus() }}><Icon name="smile" /></button></div>
-        <button className="button primary" disabled={!canPost}>{pending ? 'Publishing…' : 'Publish post'}<Icon name="send" size={16} /></button>
+        <div className="composer-tools">
+          <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseImage} disabled={pending} hidden aria-label="Choose a photo" />
+          <button type="button" className="photo-button" disabled={pending} onClick={() => fileInput.current?.click()}><Icon name="image" size={19} />{image ? 'Change photo' : 'Add photo'}</button>
+          <span className="tool-divider" />
+          <button type="button" className="icon-button" disabled={pending} aria-label="Add a smile emoji" onClick={() => { setText(value => value + ' 😊'); document.getElementById('post-text')?.focus() }}><Icon name="smile" /></button>
+        </div>
+        <button className="button primary" disabled={!canPost}>{uploading ? 'Uploading…' : pending ? 'Publishing…' : 'Publish post'}<Icon name="send" size={16} /></button>
       </div>
     </form>
   )

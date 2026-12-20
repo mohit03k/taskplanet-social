@@ -260,12 +260,7 @@
   .session-loading { font-size: 11px; }
 }
 
-.image-url-field { margin-top: 16px; }
-.image-url-field > label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 550; }
-.image-url-field > div { display: flex; align-items: center; gap: 8px; }
-.image-url-field input { flex: 1; min-width: 0; padding: 11px 13px; border: 1px solid #d9d4cf; border-radius: 10px; font-size: 16px; color: var(--text); background: white; }
-.image-url-field > p { margin-top: 7px; font-size: 11px; color: var(--muted); line-height: 1.6; }
-.composer-input textarea:disabled, .image-url-field input:disabled { color: var(--muted); }
+.composer-input textarea:disabled { color: var(--muted); }
 .composer .photo-button:disabled { opacity: .5; }
 
 .feed-loading { padding: 32px 24px; text-align: center; color: var(--muted); font-size: 14px; }
@@ -274,3 +269,5 @@
 .feed-error button { min-height: 40px; padding: 6px; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; font-size: 13px; }
 .feed-error button:disabled, .load-more:disabled { opacity: .6; }
 .feed-scope { color: var(--muted); font-size: 12px; line-height: 1.7; margin-bottom: 16px; }
+
+.selected-image-name { color: var(--muted); font-size: 11px; line-height: 1.6; margin-top: 8px; overflow-wrap: anywhere; }
