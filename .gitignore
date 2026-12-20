@@ -1,6 +1,9 @@
 # Dependencies
 node_modules/
 
+# Local backend tests
+/backend/test/
+
 # Build output and test coverage
 dist/
 dist-ssr/
