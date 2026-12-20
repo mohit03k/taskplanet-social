@@ -29,9 +29,18 @@ logs/
 .DS_Store
 Thumbs.db
 
-# Deployment settings and local agent configuration
+# Local deployment settings
 .vercel/
 .netlify/
+
+# Local AI tools, skills, hooks, and design tooling
+.agent/
 .agents/
 .codex/
+.cursor/
+.gemini/
+.pi/
+.impeccable/
+
+# Local cloud configuration
 .aws/

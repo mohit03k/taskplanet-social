@@ -6,6 +6,54 @@ import { isObjectIdOrHexString, Types } from "mongoose";
 
 export const postRouter = Router()
 
+postRouter.get('/:id/comments', async (req, res) => {
+  const postId = req.params.id;
+  if (!isObjectIdOrHexString(postId)) {
+    return res.status(400).json({ message: "Invalid post ID" });
+  }
+
+  const { success, data } = feedQuerySchema.safeParse(req.query);
+  if (!success) {
+    return res.status(400).json({ message: "Page must be a positive integer and limit must be between 1 and 50" });
+  }
+
+  const { page, limit } = data;
+  const skip = (page - 1) * limit; // returns how many items to skip before fetching for current page. since as user scrolls we dont want the list of same starting comments
+  if (!Number.isSafeInteger(skip)) {
+    return res.status(400).json({ message: "Page is too large" });
+  }
+
+  try {
+    // Count all comments, but fetch only the requested page from MongoDB.
+    const [post] = await Post.aggregate([
+      { $match: { _id: new Types.ObjectId(String(postId)) } },
+      {
+        $project: {
+          comments: { $slice: ["$comments", skip, limit] },
+          total: { $size: "$comments" },
+        },
+      },
+    ]);
+
+    if (!post) {
+      return res.status(404).json({ message: "Post not found" });
+    }
+
+    await Post.populate(post, { path: "comments.author", select: "username" }); // returns author {_id, username} . instead of {text,author}
+
+    return res.json({
+      comments: post.comments,
+      page,
+      limit,
+      total: post.total,
+      totalPages: Math.ceil(post.total / limit),
+      hasNextPage: page < Math.ceil(post.total / limit),
+    });
+  } catch {
+    return res.status(500).json({ message: "Failed to fetch comments" });
+  }
+});
+
 postRouter.post('/:id/comments', requireAuth, async (req, res) => {
   const postId = req.params.id;
   const user = res.locals.user;
@@ -76,9 +124,13 @@ postRouter.put('/:id/like', requireAuth, async (req, res) => {
       return res.status(404).json({ message: "Post not found" });
     }
 
+    const liked = updatedPost.likes.some(id => id.toString() === userId);
+    await updatedPost.populate('likes', 'username');
+
     return res.json({
       postId: updatedPost.id,
-      liked: updatedPost.likes.some(id => id.toString() === userId),
+      liked,
+      likes: updatedPost.likes,
       likesCount: updatedPost.likes.length,
     });
   } catch {
@@ -102,7 +154,7 @@ postRouter.get('/', async (req, res) => {
     const [posts, total] = await Promise.all([
       Post.find()
         .select('author text imageUrl createdAt likes comments._id')
-        .populate('author', 'username')
+        .populate('author likes', 'username')
         .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit)
@@ -113,6 +165,7 @@ postRouter.get('/', async (req, res) => {
     return res.json({
       posts: posts.map(({ likes, comments, ...post }) => ({
         ...post,
+        likes,
         likesCount: likes.length,
         commentsCount: comments.length,
       })),

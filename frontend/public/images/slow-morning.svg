@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 520" fill="none">
+<path fill="#e8e9dc" d="M0 0h1000v520H0z"/>
+<circle cx="746" cy="119" r="50" fill="#f5d5a2"/>
+<path d="m0 261 145-93 82 63 123-131 155 148 102-81 120 93 124-72 149 89v243H0z" fill="#b5c3b7"/>
+<path d="m0 317 117-90 92 74 151-86 118 97 126-113 119 80 161-46 116 91v196H0z" fill="#8da798"/>
+<path d="m0 379 156-62 109 45 147-62 131 82 113-48 174 56 170-24v154H0z" fill="#507564"/>
+<path d="M657 290c-23 57-192 80-183 128 10 41 218 22 211 102H356c122-91-6-79 25-126 40-63 220-54 276-104Z" fill="#c7d9cd"/>
+<path d="M0 461c123-35 260-23 359 59H0z" fill="#315848"/>
+<path d="M737 451c111-22 187-35 263 0v69H675z" fill="#315848"/>
+<g fill="#284d41"><path d="m59 237 37 104H22z"/><path d="m61 270 42 117H17z"/><path d="m943 283 34 105h-68z"/><path d="m940 317 47 114h-94z"/><path d="m848 369 35 83h-70z"/></g>
+<g stroke="#345b49" stroke-width="6"><path d="M59 321v153M942 376v104M848 416v73"/></g>
+<g stroke="#60786a" stroke-width="2" stroke-linecap="round"><path d="m490 129 10-4 10 4m13 12 8-3 8 3"/></g>
+<rect x="32" y="32" width="141" height="34" rx="17" fill="#fff" fill-opacity=".8"/>
+<text x="51" y="54" font-family="Arial,sans-serif" font-size="13" fill="#365b49">THE SLOW MORNING</text>
+</svg>

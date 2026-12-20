@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "test": "node --import tsx --test test/*.test.js",
-    "start": "node --env-file-if-exists=.env --import tsx src/index.ts"
+    "start": "node --env-file-if-exists=.env --import tsx src/index.ts",
+    "dev": "node --watch --env-file-if-exists=.env --import tsx src/index.ts"
   },
   "keywords": [],
   "author": "",
