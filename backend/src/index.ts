@@ -13,9 +13,13 @@ if (!MONGODB_URL || !JWT_SECRET) {
 const app = express();
 app.use(cors());
 app.use(express.json());
+app.get("/health", (_req, res) => {
+  const connected = mongoose.connection.readyState === 1;
+  res.status(connected ? 200 : 503).json({ status: connected ? "ok" : "unavailable" });
+});
 app.use("/auth", authRouter);
 app.use("/posts", postRouter);
 app.use("/uploads", uploadRouter);
 
 await mongoose.connect(MONGODB_URL);
-app.listen(Number(PORT), () => console.log(`Server listening on port ${PORT}`));
+app.listen(Number(PORT), "0.0.0.0", () => console.log(`Server listening on port ${PORT}`));
